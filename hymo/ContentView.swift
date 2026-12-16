@@ -45,11 +45,9 @@ private struct WindowAccessor: NSViewRepresentable {
 struct ContentView: View {
 
     @State private var store = MemoStore()
-    @State private var serverMonitor = ServerMonitor()
-    @State private var chatStore = ChatStore.shared
-    @State private var activeTab: AppTab = .memos
-    @State private var serverHeights: [String: CGFloat] = [:]
-    @FocusState private var focusedMemoID: UUID?
+    @AppStorage(MemoFont.sizeKey) private var fontSize: Double = MemoFont.defaultSize
+    /// 새 메모 생성 시 포커스를 요청할 메모 ID (MemoTextView가 처리 후 nil로 되돌림).
+    @State private var focusedMemoID: UUID?
     @State private var draggingMemoID: UUID?
     @State private var memoHeights: [UUID: CGFloat] = [:]
     @State private var hostWindow: NSWindow?
@@ -71,7 +69,6 @@ struct ContentView: View {
     private let defaultWindowWidth: CGFloat = 320
     private let minWindowWidth: CGFloat = 260
     private let maxWindowWidth: CGFloat = 900
-    private let chatWindowHeight: CGFloat = 420
     private let memoListPadding: CGFloat = GlassTheme.cardSpacing
 
     private var maxWindowHeight: CGFloat {
@@ -90,7 +87,7 @@ struct ContentView: View {
     }
 
     private var activeListHeight: CGFloat {
-        activeTab == .memos ? listHeight(memoHeights) : listHeight(serverHeights)
+        listHeight(memoHeights)
     }
 
     private var autoHeight: CGFloat {
@@ -99,8 +96,6 @@ struct ContentView: View {
 
     private var effectiveHeight: CGFloat {
         if hasUserResized { return userHeight }
-        // 채팅 탭은 내용 길이와 무관하게 고정 높이(스트림 + 입력바).
-        if activeTab == .chat { return chatWindowHeight }
         return autoHeight
     }
 
@@ -117,33 +112,32 @@ struct ContentView: View {
         .buttonStyle(GlassButtonStyle())
         .help("Settings")
 
-        if activeTab == .memos {
-            Button {
-                let memo = store.addMemo()
-                focusedMemoID = memo.id
-            } label: {
-                headerIcon("plus")
-            }
-            .buttonStyle(GlassButtonStyle())
-            .help("New memo")
-        } else if activeTab == .servers {
-            Button {
-                serverMonitor.showSystem.toggle()
-            } label: {
-                headerIcon(serverMonitor.showSystem ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    .foregroundStyle(serverMonitor.showSystem ? Color.secondary : Color.blue)
-            }
-            .buttonStyle(GlassButtonStyle())
-            .help(serverMonitor.showSystem ? "Showing all servers — tap for dev only" : "Showing dev servers only — tap to show all")
-
-            Button {
-                serverMonitor.refresh()
-            } label: {
-                headerIcon("arrow.clockwise")
-            }
-            .buttonStyle(GlassButtonStyle())
-            .help("Refresh")
+        Button {
+            let memo = store.addMemo()
+            focusedMemoID = memo.id
+        } label: {
+            headerIcon("plus")
         }
+        .buttonStyle(GlassButtonStyle())
+        .help("New memo")
+    }
+
+    /// ⌘+ / ⌘− / ⌘0 글씨 크기 단축키 (보이지 않는 버튼).
+    private var fontShortcuts: some View {
+        ZStack {
+            Button("") { fontSize = MemoFont.clamp(fontSize + 1) }
+                .keyboardShortcut("=", modifiers: .command)
+            Button("") { fontSize = MemoFont.clamp(fontSize + 1) }
+                .keyboardShortcut("+", modifiers: .command)
+            Button("") { fontSize = MemoFont.clamp(fontSize - 1) }
+                .keyboardShortcut("-", modifiers: .command)
+            Button("") { fontSize = MemoFont.defaultSize }
+                .keyboardShortcut("0", modifiers: .command)
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func headerIcon(_ systemName: String) -> some View {
@@ -157,7 +151,9 @@ struct ContentView: View {
             // Header
             VStack(spacing: 0) {
                 HStack {
-                    TabToggleView(selection: $activeTab)
+                    Text("Hymo")
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .padding(.leading, 4)
                     Spacer()
                     headerActions
                 }
@@ -181,16 +177,9 @@ struct ContentView: View {
             )
             .onPreferenceChange(HeaderHeightKey.self) { headerHeight = $0 }
 
-            // Tab content
-            switch activeTab {
-            case .memos:
-                memoSection
-            case .servers:
-                serverSection
-            case .chat:
-                ChatTabView(store: chatStore)
-            }
+            memoSection
         }
+        .background(fontShortcuts)
         .frame(width: effectiveWidth, height: effectiveHeight)
         .overlay(alignment: .bottomTrailing) {
             ResizeHandleView(
@@ -226,25 +215,6 @@ struct ContentView: View {
                 dragBaseOffset = 0
             }
         }
-        .onChange(of: activeTab) { _, tab in
-            if tab == .servers {
-                serverMonitor.startAutoRefresh()
-            } else {
-                serverMonitor.stopAutoRefresh()
-            }
-            // 소켓은 백그라운드로 상시 유지(알림용). 탭은 "지금 채팅을 보는 중"인지만 알려준다.
-            chatStore.isChatTabActive = (tab == .chat)
-        }
-        .onChange(of: chatStore.pendingOpenChat) { _, pending in
-            // 알림 클릭 → Chat 탭으로 전환.
-            if pending {
-                activeTab = .chat
-                chatStore.pendingOpenChat = false
-            }
-        }
-        .onDisappear {
-            serverMonitor.stopAutoRefresh()
-        }
     }
 
     // MARK: - Tab sections
@@ -276,13 +246,15 @@ struct ContentView: View {
             }
             Spacer()
         } else {
+            let sorted = store.sortedMemos
             ScrollView {
                 VStack(spacing: memoListPadding) {
-                    ForEach(store.sortedMemos) { memo in
+                    ForEach(sorted) { memo in
                         MemoCardView(
                             memo: memo,
                             store: store,
-                            isFocused: $focusedMemoID,
+                            fontSize: CGFloat(fontSize),
+                            focusedMemoID: $focusedMemoID,
                             draggingMemoID: $draggingMemoID,
                             dragOffset: $dragOffset
                         )
@@ -294,55 +266,14 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, memoListPadding)
                 .padding(.vertical, memoListPadding + GlassTheme.shadowRadius)
-                .animation(draggingMemoID == nil ? .easeInOut(duration: 0.2) : nil, value: store.sortedMemos.map(\.id))
-                .animation(.easeInOut(duration: 0.2), value: store.sortedMemos.map(\.isCollapsed))
+                .animation(draggingMemoID == nil ? .easeInOut(duration: 0.2) : nil, value: sorted.map(\.id))
+                .animation(.easeInOut(duration: 0.2), value: sorted.map(\.isCollapsed))
             }
             .coordinateSpace(.named("memoList"))
             .scrollDisabled(!scrollEnabled)
             .scrollBounceBehavior(.basedOnSize)
             .onPreferenceChange(MemoHeightKey.self) { heights in
                 memoHeights = heights
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var serverSection: some View {
-        if serverMonitor.servers.isEmpty {
-            Spacer()
-                .onAppear { serverHeights = [:] }
-            emptyStateBody(icon: "server.rack", title: "No servers running") {
-                if !serverMonitor.showSystem && serverMonitor.hiddenSystemCount > 0 {
-                    Button {
-                        serverMonitor.showSystem = true
-                    } label: {
-                        Text("\(serverMonitor.hiddenSystemCount) system server\(serverMonitor.hiddenSystemCount == 1 ? "" : "s") hidden — show all")
-                            .font(.caption)
-                            .foregroundStyle(.blue)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text("Listening TCP ports appear here")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            Spacer()
-        } else {
-            ScrollView {
-                VStack(spacing: memoListPadding) {
-                    ForEach(serverMonitor.servers) { server in
-                        ServerRowView(server: server, monitor: serverMonitor)
-                    }
-                }
-                .padding(.horizontal, memoListPadding)
-                .padding(.vertical, memoListPadding + GlassTheme.shadowRadius)
-                .animation(.easeInOut(duration: 0.2), value: serverMonitor.servers)
-            }
-            .scrollDisabled(!scrollEnabled)
-            .scrollBounceBehavior(.basedOnSize)
-            .onPreferenceChange(ServerRowHeightKey.self) { heights in
-                serverHeights = heights
             }
         }
     }

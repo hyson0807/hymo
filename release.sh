@@ -12,8 +12,8 @@
 set -euo pipefail
 
 # ── 경로/상수 ───────────────────────────────────────────────
-HYMO="/Users/hyson/hyson_works/PROJECTS/hymo"
-KR="/Users/hyson/hyson_works/hyson_kr"
+HYMO="$(cd "$(dirname "$0")" && pwd)"   # 이 스크립트가 있는 hymo_app 저장소
+KR="/Users/hyson/hyson_works/projects/hyson_kr"
 DL="$KR/public/downloads"
 APPCAST_URL="https://hyson.kr/downloads/appcast.xml"
 MIN_MACOS="14.0"   # appcast 최소 지원 macOS (배포 타깃과 일치)
@@ -39,7 +39,7 @@ xcrun stapler validate "$APP" >/dev/null 2>&1 \
   || die "공증(스테이플) 안 됨. Xcode에서 Distribute App > Direct Distribution 으로 공증·Export 했는지 확인."
 SBX=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | \
       python3 -c "import sys,plistlib;print(plistlib.loads(sys.stdin.buffer.read()).get('com.apple.security.app-sandbox'))")
-[ "$SBX" = "False" ] || die "App Sandbox 가 켜져있음(=$SBX). Server 탭 lsof/kill 막힘."
+[ "$SBX" = "False" ] || die "App Sandbox 가 켜져있음(=$SBX). 켜면 UserDefaults 컨테이너가 바뀌어 기존 메모가 안 보임."
 ok "버전 ${NEW_SHORT}(${NEW_BUILD}), 공증됨(stapled), 비샌드박스"
 
 # ── 2) 라이브 버전과 비교 (낮으면 거부, 같으면 확인) ────────

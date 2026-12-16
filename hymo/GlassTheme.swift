@@ -24,8 +24,15 @@ struct GlassCard: ViewModifier {
         content
             .padding(GlassTheme.cardPadding)
             .background(
+                // 그림자는 배경 도형에만 준다. 카드 전체(.shadow)에 걸면 글자에도 그림자가 붙어
+                // 반투명 머티리얼 위에서 글씨가 번지거나 깨져 보이고, 매 프레임 오프스크린 렌더링이 발생한다.
                 RoundedRectangle(cornerRadius: GlassTheme.cardCornerRadius, style: .continuous)
                     .fill(.ultraThinMaterial)
+                    .shadow(
+                        color: GlassTheme.shadowColor,
+                        radius: GlassTheme.shadowRadius,
+                        y: GlassTheme.shadowY
+                    )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: GlassTheme.cardCornerRadius, style: .continuous)
@@ -53,11 +60,6 @@ struct GlassCard: ViewModifier {
                         lineWidth: GlassTheme.innerStrokeWidth
                     )
                     .allowsHitTesting(false)
-            )
-            .shadow(
-                color: GlassTheme.shadowColor,
-                radius: GlassTheme.shadowRadius,
-                y: GlassTheme.shadowY
             )
     }
 }

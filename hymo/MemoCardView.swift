@@ -86,7 +86,8 @@ struct MemoCardView: View {
 
     let memo: Memo
     let store: MemoStore
-    var isFocused: FocusState<UUID?>.Binding
+    let fontSize: CGFloat
+    @Binding var focusedMemoID: UUID?
     @Binding var draggingMemoID: UUID?
     @Binding var dragOffset: CGFloat
 
@@ -96,10 +97,11 @@ struct MemoCardView: View {
     @State private var isCardResizeHovered = false
     @State private var measuredEditorHeight: CGFloat = 80
 
-    init(memo: Memo, store: MemoStore, isFocused: FocusState<UUID?>.Binding, draggingMemoID: Binding<UUID?>, dragOffset: Binding<CGFloat>) {
+    init(memo: Memo, store: MemoStore, fontSize: CGFloat, focusedMemoID: Binding<UUID?>, draggingMemoID: Binding<UUID?>, dragOffset: Binding<CGFloat>) {
         self.memo = memo
         self.store = store
-        self.isFocused = isFocused
+        self.fontSize = fontSize
+        self._focusedMemoID = focusedMemoID
         self._draggingMemoID = draggingMemoID
         self._dragOffset = dragOffset
         self._localText = State(initialValue: memo.content)
@@ -186,19 +188,24 @@ struct MemoCardView: View {
 
             if memo.isCollapsed {
                 Text(localText.isEmpty ? " " : localText)
-                    .font(.body)
+                    .font(.system(size: fontSize))
                     .lineLimit(2)
                     .foregroundStyle(localText.isEmpty ? .tertiary : .primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(4)
             } else {
-                TextEditor(text: $localText)
-                    .font(.body)
-                    .scrollDisabled(memo.cardHeight == nil)
-                    .frame(minHeight: 40)
+                MemoTextView(
+                    text: $localText,
+                    fontSize: fontSize,
+                    isScrollable: memo.cardHeight != nil,
+                    focusRequested: focusedMemoID == memo.id,
+                    onFocusHandled: {
+                        if focusedMemoID == memo.id { focusedMemoID = nil }
+                    }
+                )
+                    .frame(minHeight: MemoTextView.minHeight)
                     .frame(height: memo.cardHeight)
                     .glassTextEditor()
-                    .focused(isFocused, equals: memo.id)
                     .onChange(of: localText) { _, newValue in
                         store.updateContent(for: memo.id, content: newValue)
                     }

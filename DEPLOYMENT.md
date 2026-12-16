@@ -4,8 +4,8 @@
 
 ## 구조
 
-- **개발/빌드:** `/Users/hyson/hyson_works/PROJECTS/hymo` (SwiftUI macOS 앱)
-- **배포:** `/Users/hyson/hyson_works/hyson_kr` (Next.js, https://hyson.kr) — **Sparkle** 자동 업데이트
+- **개발/빌드:** `/Users/hyson/hyson_works/projects/hymo/hymo_app` (SwiftUI macOS 앱)
+- **배포:** `/Users/hyson/hyson_works/projects/hyson_kr` (Next.js, https://hyson.kr) — **Sparkle** 자동 업데이트
 - 배포 산출물 위치: `hyson_kr/public/downloads/`
   | 파일 | 용도 |
   |------|------|
@@ -33,7 +33,7 @@
 ### 2단계 — 스크립트로 배포 (한 줄)
 
 ```sh
-cd /Users/hyson/hyson_works/PROJECTS/hymo
+cd /Users/hyson/hyson_works/projects/hymo/hymo_app
 ./release.sh /경로/hymo.app        # 1단계에서 Export 한 공증본 경로
 ```
 
@@ -54,7 +54,7 @@ cd /Users/hyson/hyson_works/PROJECTS/hymo
    작업한 적 있다. 작업 시작 전 `git fetch && git merge origin/main`.
 2. **버전은 라이브보다 높게.** 저장소 버전이 아니라 실제 배포본(`appcast`의 `sparkle:version`) 기준.
    스크립트가 검사하지만, 1단계에서 Xcode 버전을 올릴 때부터 신경 쓸 것. (버전 커밋은 스크립트가 동기화해 줌)
-3. **App Sandbox는 꺼진 상태 유지.** Server 탭 `lsof`/`kill`에 필요. `hymo/hymo.entitlements`의
+3. **App Sandbox는 꺼진 상태 유지.** 켜면 UserDefaults가 샌드박스 컨테이너로 옮겨가 기존 메모가 사라져 보인다. `hymo/hymo.entitlements`의
    `com.apple.security.app-sandbox` = `<false/>`. 스크립트가 빌드 검증에서 막아준다. 하드닝 런타임은 ON.
 4. **배포 타깃 = macOS 14.0.** Xcode 기본값이 15.7로 박히면 낮은 맥에서 "이 버전의 macOS에서 사용할 수 없음"
    으로 막힌다. `MACOSX_DEPLOYMENT_TARGET = 14.0` 유지(@Observable/SettingsLink 때문에 14가 하한).
@@ -81,8 +81,8 @@ cd /Users/hyson/hyson_works/PROJECTS/hymo
 
 ```sh
 set -e
-HYMO=/Users/hyson/hyson_works/PROJECTS/hymo
-KR=/Users/hyson/hyson_works/hyson_kr
+HYMO=/Users/hyson/hyson_works/projects/hymo/hymo_app
+KR=/Users/hyson/hyson_works/projects/hyson_kr
 DL=$KR/public/downloads
 APP=/경로/hymo.app          # Xcode Direct Distribution Export 결과
 
@@ -131,7 +131,7 @@ curl -sI "https://hyson.kr/downloads/hymo_update.zip?t=$(date +%s)" | grep -i co
 ## 참고
 
 - **`hyson_kr` 원격 이전됨**: `hyson_kr_client` → `hyson_kr`. 정리:
-  `git -C /Users/hyson/hyson_works/hyson_kr remote set-url origin https://github.com/hyson0807/hyson_kr.git`
+  `git -C /Users/hyson/hyson_works/projects/hyson_kr remote set-url origin https://github.com/hyson0807/hyson_kr.git`
 - **같은 버전 재배포**: 공증본 교체 등 build 번호가 라이브와 같아도 스크립트가 확인 후 진행한다. 단 Sparkle은
   같은 build 번호엔 자동 업데이트를 안 띄우므로, 이미 그 버전을 깐 사용자는 재다운로드/수동 설치해야 갱신된다.
 - **자동 업데이트 동작**: Sparkle은 조용히 강제 설치하지 않는다. 사용자가 설정의 "Automatically Check for

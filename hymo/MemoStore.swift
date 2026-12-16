@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 @Observable
@@ -7,8 +8,12 @@ final class MemoStore {
     private static let legacyKey = "quickMemo"
 
     var memos: [Memo] = [] {
-        didSet { save() }
+        didSet { scheduleSave() }
     }
+
+    /// 매 키 입력마다 전체 메모를 JSON 인코딩해 UserDefaults에 쓰지 않도록 묶어서 저장.
+    @ObservationIgnored private var pendingSave: DispatchWorkItem?
+    @ObservationIgnored private var terminateObserver: NSObjectProtocol?
 
     var sortedMemos: [Memo] {
         let pinned = memos.filter(\.isPinned).sorted { $0.sortOrder < $1.sortOrder }
@@ -19,6 +24,15 @@ final class MemoStore {
     init() {
         load()
         migrateFromLegacy()
+        terminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.flushSave()
+        }
+    }
+
+    deinit {
+        if let terminateObserver { NotificationCenter.default.removeObserver(terminateObserver) }
     }
 
     // MARK: - CRUD
@@ -96,6 +110,19 @@ final class MemoStore {
     }
 
     // MARK: - Persistence
+
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.save() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    func flushSave() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        save()
+    }
 
     private func save() {
         guard let data = try? JSONEncoder().encode(memos) else { return }
