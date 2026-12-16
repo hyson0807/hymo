@@ -166,9 +166,59 @@ struct MemoTextView: NSViewRepresentable {
 
 // MARK: - NSView 서브클래스
 
+extension Notification.Name {
+    /// 메모 텍스트를 글꼴부터 다시 그리라는 신호 (패널 표시 시 AppDelegate가 보냄).
+    static let hymoRefreshText = Notification.Name("hymoRefreshText")
+}
+
 final class MemoNSTextView: NSTextView {
     // 패널이 isMovableByWindowBackground 라서, 텍스트 드래그 선택이 창 이동으로 새지 않게.
     override var mouseDownCanMoveWindow: Bool { false }
+
+    private var observers: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        guard window != nil else { return }
+        // 앱을 오래 켜 두는 동안 시스템 글꼴이 갱신되면(글꼴 설치/제거, macOS 글꼴 에셋 업데이트 등)
+        // 프로세스에 남은 글꼴 캐시가 어긋나 영문·기호가 엉뚱한 글리프(ч, ɷ …)로 그려지는 일이 있었다.
+        // 글꼴 변경 알림이나 패널 표시 때 글꼴을 새로 만들고 글리프를 다시 생성해 복구한다.
+        let names: [Notification.Name] = [
+            .hymoRefreshText,
+            NSFont.fontSetChangedNotification,
+            Notification.Name(kCTFontManagerRegisteredFontsChangedNotification as String),
+        ]
+        for name in names {
+            observers.append(NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: .main
+            ) { [weak self] _ in self?.refreshGlyphs() })
+        }
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    func refreshGlyphs() {
+        guard let storage = textStorage, let layout = layoutManager else { return }
+        let size = font?.pointSize ?? NSFont.systemFontSize
+        // 캐시된 NSFont 인스턴스를 재사용하지 않도록 디스크립터에서 새로 만든다.
+        let fresh = NSFont(descriptor: NSFont.systemFont(ofSize: size).fontDescriptor, size: size)
+            ?? .systemFont(ofSize: size)
+        let full = NSRange(location: 0, length: storage.length)
+        if !hasMarkedText() {
+            storage.beginEditing()
+            storage.removeAttribute(.font, range: full)
+            storage.addAttribute(.font, value: fresh, range: full)
+            storage.fixAttributes(in: full)   // 한글 등 대체 글꼴(fallback)도 다시 지정
+            storage.endEditing()
+        }
+        font = fresh
+        typingAttributes[.font] = fresh
+        layout.invalidateGlyphs(forCharacterRange: full, changeInLength: 0, actualCharacterRange: nil)
+        layout.invalidateLayout(forCharacterRange: full, actualCharacterRange: nil)
+        needsDisplay = true
+    }
 }
 
 final class MemoScrollView: NSScrollView {

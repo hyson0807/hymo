@@ -89,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         positionPanel(panel)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 오래 켜 둔 동안 어긋났을 수 있는 글꼴 캐시를 패널을 열 때마다 새로 고친다.
+        NotificationCenter.default.post(name: .hymoRefreshText, object: nil)
     }
 
     private func hidePanel() {
