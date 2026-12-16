@@ -100,7 +100,7 @@ ok "서명 완료 (length=$LEN)"
 
 # ── 7) appcast.xml (item 1개만 유지) ────────────────────────
 step "appcast.xml 갱신"
-PUBDATE=$(date "+%a, %d %b %Y %H:%M:%S %z")
+PUBDATE=$(LC_ALL=C date "+%a, %d %b %Y %H:%M:%S %z")
 DESC=""
 [ -n "$NOTES" ] && DESC="
             <description><![CDATA[<ul><li>${NOTES}</li></ul>]]></description>"
