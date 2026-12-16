@@ -89,7 +89,8 @@ ok "zip $(stat -f%z "$OUT/hymo_update.zip") bytes, dmg 생성"
 
 # ── 6) Sparkle EdDSA 서명 ───────────────────────────────────
 step "Sparkle 서명"
-SIGN=$(find /tmp/hymo_spm ~/Library/Developer/Xcode/DerivedData -name sign_update -path '*Sparkle*' 2>/dev/null | head -1)
+# 실행 가능한 바이너리만 (checkouts/ 쪽 동명 파일·old_dsa_scripts는 제외)
+SIGN=$(find /tmp/hymo_spm ~/Library/Developer/Xcode/DerivedData -type f -perm -u+x -name sign_update -path '*Sparkle*/bin/*' -not -path '*old_dsa*' 2>/dev/null | head -1 || true)
 [ -n "$SIGN" ] || die "sign_update 도구를 못 찾음 (Sparkle SPM이 빌드된 적 있어야 함)"
 SIGOUT=$("$SIGN" "$OUT/hymo_update.zip")
 EDSIG=$(echo "$SIGOUT" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
